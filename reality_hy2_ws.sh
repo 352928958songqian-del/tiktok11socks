@@ -53,15 +53,19 @@ regenarte_cloudflared_argo(){
 
   vmess_port=$(jq -r '.inbounds[2].listen_port' /root/sbox/sbconfig_server.json)
   #生成地址
-  /root/sbox/cloudflared-linux tunnel --url http://localhost:$vmess_port --no-autoupdate --edge-ip-version auto --protocol h2mux>argo.log 2>&1 &
-  sleep 2
-  clear
-  echo 等待cloudflare argo生成地址
-  sleep 5
-  #连接到域名
-  argo=$(cat argo.log | grep trycloudflare.com | awk 'NR==2{print}' | awk -F// '{print $2}' | awk '{print $1}')
+  /root/sbox/cloudflared-linux tunnel --url http://localhost:$vmess_port --no-autoupdate --edge-ip-version auto --protocol h2mux > argo.log 2>&1 &
+  echo "等待cloudflare argo生成地址..."
+  argo=""
+  for i in $(seq 1 20); do
+    argo=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' argo.log | head -n 1 | sed 's|https://||')
+    if [ -n "$argo" ]; then
+      break
+    fi
+    sleep 1
+  done
+  [ -z "$argo" ] && argo="speed.cloudflare.com"
   echo "$argo" | base64 > /root/sbox/argo.txt.b64
-  rm -rf argo.log
+  rm -f argo.log
 
   }
 # download singbox and cloudflared
@@ -786,15 +790,19 @@ if [ -n "$pid" ]; then
 fi
 
 #生成地址
-/root/sbox/cloudflared-linux tunnel --url http://localhost:$vmess_port --no-autoupdate --edge-ip-version auto --protocol h2mux>argo.log 2>&1 &
-sleep 2
-clear
-echo 等待cloudflare argo生成地址
-sleep 5
-#连接到域名
-argo=$(cat argo.log | grep trycloudflare.com | awk 'NR==2{print}' | awk -F// '{print $2}' | awk '{print $1}')
-echo "$argo" | base64 > /root/sbox/argo.txt.b64
-rm -rf argo.log
+/root/sbox/cloudflared-linux tunnel --url http://localhost:$vmess_port --no-autoupdate --edge-ip-version auto --protocol h2mux > argo.log 2>&1 &
+  echo "等待cloudflare argo生成地址..."
+  argo=""
+  for i in $(seq 1 20); do
+    argo=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' argo.log | head -n 1 | sed 's|https://||')
+    if [ -n "$argo" ]; then
+      break
+    fi
+    sleep 1
+  done
+  [ -z "$argo" ] && argo="speed.cloudflare.com"
+  echo "$argo" | base64 > /root/sbox/argo.txt.b64
+  rm -f argo.log
 
 
 # Retrieve the server IP address
