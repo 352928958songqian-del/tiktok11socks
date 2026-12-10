@@ -250,13 +250,13 @@ log-level: info
 unified-delay: true
 global-client-fingerprint: chrome
 ipv6: true
+
 dns:
   enable: true
-  listen: :53
   ipv6: true
   enhanced-mode: fake-ip
   fake-ip-range: 198.18.0.1/16
-  default-nameserver: 
+  default-nameserver:
     - 223.5.5.5
     - 8.8.8.8
   nameserver:
@@ -271,7 +271,7 @@ dns:
     ipcidr:
       - 240.0.0.0/4
 
-proxies:        
+proxies:
   - name: Reality
     type: vless
     server: $server_ip
@@ -291,14 +291,12 @@ proxies:
     type: hysteria2
     server: $server_ip
     port: $hy_current_listen_port
-    #  up和down均不写或为0则使用BBR流控
-    # up: "30 Mbps" # 若不写单位，默认为 Mbps
-    # down: "200 Mbps" # 若不写单位，默认为 Mbps
     password: $hy_password
     sni: $hy_current_server_name
     skip-cert-verify: true
     alpn:
       - h3
+
   - name: Vmess
     type: vmess
     server: speed.cloudflare.com
@@ -308,12 +306,12 @@ proxies:
     cipher: auto
     udp: true
     tls: true
-    client-fingerprint: chrome  
+    client-fingerprint: chrome
     skip-cert-verify: true
     servername: $argo
     network: ws
     ws-opts:
-      path: $ws_path
+      path: /$ws_path
       headers:
         Host: $argo
 
@@ -328,7 +326,7 @@ proxy-groups:
       - DIRECT
 
   - name: 自动选择
-    type: url-test #选出延迟最低的机场节点
+    type: url-test
     proxies:
       - Reality
       - Hysteria2
@@ -337,11 +335,10 @@ proxy-groups:
     interval: 300
     tolerance: 50
 
-
 rules:
-    - GEOIP,LAN,DIRECT
-    - GEOIP,CN,DIRECT
-    - MATCH,节点选择
+  - GEOIP,LAN,DIRECT
+  - GEOIP,CN,DIRECT
+  - MATCH,节点选择
 
 EOF
 
