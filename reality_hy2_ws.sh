@@ -308,12 +308,12 @@ proxies:
     tls: true
     client-fingerprint: chrome
     skip-cert-verify: true
-    servername: $argo
+    servername: ${argo:-speed.cloudflare.com}
     network: ws
     ws-opts:
       path: /$ws_path
       headers:
-        Host: $argo
+        Host: ${argo:-speed.cloudflare.com}
 
 proxy-groups:
   - name: 节点选择
