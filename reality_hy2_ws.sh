@@ -247,33 +247,25 @@ EOF
   show_notice "clash-meta配置参数"
 cat << EOF
 
-port: 7890
+mixed-port: 7890
 allow-lan: true
 mode: rule
-log-level: info
+log-level: error
 unified-delay: true
 global-client-fingerprint: chrome
-ipv6: true
+ipv6: false
 
 dns:
   enable: true
-  ipv6: true
+  ipv6: false
   enhanced-mode: fake-ip
   fake-ip-range: 198.18.0.1/16
   default-nameserver:
     - 223.5.5.5
-    - 8.8.8.8
+    - 119.29.29.29
   nameserver:
     - https://dns.alidns.com/dns-query
     - https://doh.pub/dns-query
-  fallback:
-    - https://1.0.0.1/dns-query
-    - tls://dns.google
-  fallback-filter:
-    geoip: true
-    geoip-code: CN
-    ipcidr:
-      - 240.0.0.0/4
 
 proxies:
   - name: Reality
@@ -340,11 +332,14 @@ proxy-groups:
     tolerance: 50
 
 rules:
-  - GEOIP,LAN,DIRECT
+  - GEOIP,LAN,DIRECT,no-resolve
+  - GEOSITE,cn,DIRECT
+  - GEOSITE,geolocation-!cn,节点选择
   - GEOIP,CN,DIRECT
   - MATCH,节点选择
 
 EOF
+
 
 show_notice "sing-box客户端配置参数"
 cat << EOF
