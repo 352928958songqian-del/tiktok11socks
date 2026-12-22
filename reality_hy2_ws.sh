@@ -43,32 +43,8 @@ install_base(){
       fi
   fi
 }
-# regenrate cloudflared argo
-regenarte_cloudflared_argo(){
-  pid=$(pgrep -f cloudflared)
-  if [ -n "$pid" ]; then
-    # 终止进程
-    kill "$pid"
-  fi
 
-  vmess_port=$(jq -r '.inbounds[2].listen_port' /root/sbox/sbconfig_server.json)
-  #生成地址
-  /root/sbox/cloudflared-linux tunnel --url http://localhost:$vmess_port --no-autoupdate --edge-ip-version auto --protocol h2mux > argo.log 2>&1 &
-  echo "等待cloudflare argo生成地址..."
-  argo=""
-  for i in $(seq 1 20); do
-    argo=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' argo.log | head -n 1 | sed 's|https://||')
-    if [ -n "$argo" ]; then
-      break
-    fi
-    sleep 1
-  done
-  [ -z "$argo" ] && argo="speed.cloudflare.com"
-  echo "$argo" | base64 > /root/sbox/argo.txt.b64
-  rm -f argo.log
-
-  }
-# download singbox and cloudflared
+# download singbox
 download_singbox(){
   arch=$(uname -m)
   echo "Architecture: $arch"
@@ -91,7 +67,6 @@ download_singbox(){
   latest_version_tag=$(curl -s "https://api.github.com/repos/SagerNet/sing-box/releases" | grep -Po '"tag_name": "\K.*?(?=")' | sort -V | tail -n 1)
   latest_version=${latest_version_tag#v}  # Remove 'v' prefix from version number
   echo "Latest version: $latest_version"
-  # Detect server architecture
   # Prepare package names
   package_name="sing-box-${latest_version}-linux-${arch}"
   # Prepare download URL
@@ -111,30 +86,6 @@ download_singbox(){
   chmod +x /root/sbox/sing-box
 }
 
-# download singbox and cloudflared
-download_cloudflared(){
-  arch=$(uname -m)
-  # Map architecture names
-  case ${arch} in
-      x86_64)
-          cf_arch="amd64"
-          ;;
-      aarch64)
-          cf_arch="arm64"
-          ;;
-      armv7l)
-          cf_arch="arm"
-          ;;
-  esac
-
-  # install cloudflared linux
-  cf_url="https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${cf_arch}"
-  curl -sLo "/root/sbox/cloudflared-linux" "$cf_url"
-  chmod +x /root/sbox/cloudflared-linux
-  echo ""
-}
-
-
 # client configuration
 show_client_configuration() {
   # Get current listen port
@@ -151,7 +102,7 @@ show_client_configuration() {
   server_ip=$(curl -s4m8 ip.sb -k) || server_ip=$(curl -s6m8 ip.sb -k)
   echo ""
   echo ""
-  show_notice "Reality 客户端通用链接" 
+  show_notice "Reality 客户端通用链接"
   echo ""
   echo ""
   server_link="vless://$uuid@$server_ip:$current_listen_port?encryption=none&flow=xtls-rprx-vision&security=reality&sni=$current_server_name&fp=chrome&pbk=$public_key&sid=$short_id&type=tcp&headerType=none#SING-BOX-Reality"
@@ -161,7 +112,7 @@ show_client_configuration() {
   echo ""
   echo ""
   # Print the server details
-  show_notice "Reality 客户端通用参数" 
+  show_notice "Reality 客户端通用参数"
   echo ""
   echo ""
   echo "服务器ip: $server_ip"
@@ -179,20 +130,19 @@ show_client_configuration() {
   # Get the password
   hy_password=$(jq -r '.inbounds[1].users[0].password' /root/sbox/sbconfig_server.json)
   # Generate the link
-  
   hy2_server_link="hysteria2://$hy_password@$server_ip:$hy_current_listen_port?insecure=1&sni=$hy_current_server_name"
 
-  show_notice "Hysteria2 客户端通用链接" 
+  show_notice "Hysteria2 客户端通用链接"
   echo ""
   echo "官方 hysteria2通用链接格式"
   echo ""
   echo "$hy2_server_link"
   echo ""
-  echo ""   
-  # Print the server details
-  show_notice "Hysteria2 客户端通用参数" 
   echo ""
-  echo ""  
+  # Print the server details
+  show_notice "Hysteria2 客户端通用参数"
+  echo ""
+  echo ""
   echo "服务器ip: $server_ip"
   echo "端口号: $hy_current_listen_port"
   echo "password: $hy_password"
@@ -200,7 +150,7 @@ show_client_configuration() {
   echo "跳过证书验证: True"
   echo ""
   echo ""
-  show_notice "Hysteria2 客户端yaml文件" 
+  show_notice "Hysteria2 客户端yaml文件"
 cat << EOF
 
 server: $server_ip:$hy_current_listen_port
@@ -223,27 +173,6 @@ socks5:
 
 EOF
 
-  argo=$(base64 --decode /root/sbox/argo.txt.b64)
-  vmess_uuid=$(jq -r '.inbounds[2].users[0].uuid' /root/sbox/sbconfig_server.json)
-  ws_path=$(jq -r '.inbounds[2].transport.path' /root/sbox/sbconfig_server.json)
-  show_notice "vmess ws 通用链接参数" 
-  echo ""
-  echo ""
-  echo "以下为vmess链接，替换speed.cloudflare.com为自己的优选ip可获得极致体验"
-  echo ""
-  echo ""
-  echo 'vmess://'$(echo '{"add":"speed.cloudflare.com","aid":"0","host":"'$argo'","id":"'$vmess_uuid'","net":"ws","path":"'$ws_path'","port":"443","ps":"sing-box-vmess-tls","tls":"tls","type":"none","v":"2"}' | base64 -w 0)
-  echo ""
-  echo ""
-  echo -e "端口 443 可改为 2053 2083 2087 2096 8443"
-  echo ""
-  echo ""
-  echo 'vmess://'$(echo '{"add":"speed.cloudflare.com","aid":"0","host":"'$argo'","id":"'$vmess_uuid'","net":"ws","path":"'$ws_path'","port":"80","ps":"sing-box-vmess","tls":"","type":"none","v":"2"}' | base64 -w 0)
-  echo ""
-  echo ""
-  echo -e "端口 80 可改为 8080 8880 2052 2082 2086 2095" 
-  echo ""
-  echo ""
   show_notice "clash-meta配置参数"
 cat << EOF
 
@@ -252,6 +181,7 @@ allow-lan: true
 mode: rule
 log-level: error
 unified-delay: true
+tcp-concurrent: true
 global-client-fingerprint: chrome
 ipv6: false
 
@@ -260,6 +190,12 @@ dns:
   ipv6: false
   enhanced-mode: fake-ip
   fake-ip-range: 198.18.0.1/16
+  fake-ip-filter:
+    - '*.lan'
+    - '*.local'
+    - 'localhost.ptlogin2.qq.com'
+    - 'time.*.com'
+    - 'ntp.*.com'
   default-nameserver:
     - 223.5.5.5
     - 119.29.29.29
@@ -293,24 +229,6 @@ proxies:
     alpn:
       - h3
 
-  - name: Vmess
-    type: vmess
-    server: speed.cloudflare.com
-    port: 443
-    uuid: $vmess_uuid
-    alterId: 0
-    cipher: auto
-    udp: true
-    tls: true
-    client-fingerprint: chrome
-    skip-cert-verify: true
-    servername: ${argo:-speed.cloudflare.com}
-    network: ws
-    ws-opts:
-      path: /$ws_path
-      headers:
-        Host: ${argo:-speed.cloudflare.com}
-
 proxy-groups:
   - name: 节点选择
     type: select
@@ -318,7 +236,6 @@ proxy-groups:
       - 自动选择
       - Reality
       - Hysteria2
-      - Vmess
       - DIRECT
 
   - name: 自动选择
@@ -326,9 +243,8 @@ proxy-groups:
     proxies:
       - Reality
       - Hysteria2
-      - Vmess
     url: "http://www.gstatic.com/generate_204"
-    interval: 300
+    interval: 180
     tolerance: 50
 
 rules:
@@ -339,7 +255,6 @@ rules:
   - MATCH,节点选择
 
 EOF
-
 
 show_notice "sing-box客户端配置参数"
 cat << EOF
@@ -445,8 +360,7 @@ cat << EOF
       "outbounds": [
         "urltest",
         "sing-box-reality",
-        "sing-box-hysteria2",
-        "sing-box-vmess"
+        "sing-box-hysteria2"
       ]
     },
     {
@@ -472,49 +386,22 @@ cat << EOF
       }
     },
     {
-            "type": "hysteria2",
-            "server": "$server_ip",
-            "server_port": $hy_current_listen_port,
-            "tag": "sing-box-hysteria2",
-            
-            "up_mbps": 100,
-            "down_mbps": 100,
-            "password": "$hy_password",
-            "tls": {
-                "enabled": true,
-                "server_name": "$hy_current_server_name",
-                "insecure": true,
-                "alpn": [
-                    "h3"
-                ]
-            }
-        },
-        {
-            "server": "speed.cloudflare.com",
-            "server_port": 443,
-            "tag": "sing-box-vmess",
-            "tls": {
-                "enabled": true,
-                "server_name": "$argo",
-                "insecure": true,
-                "utls": {
-                    "enabled": true,
-                    "fingerprint": "chrome"
-                }
-            },
-            "transport": {
-                "headers": {
-                    "Host": [
-                        "$argo"
-                    ]
-                },
-                "path": "$ws_path",
-                "type": "ws"
-            },
-            "type": "vmess",
-            "security": "auto",
-            "uuid": "$vmess_uuid"
-        },
+      "type": "hysteria2",
+      "server": "$server_ip",
+      "server_port": $hy_current_listen_port,
+      "tag": "sing-box-hysteria2",
+      "up_mbps": 100,
+      "down_mbps": 100,
+      "password": "$hy_password",
+      "tls": {
+        "enabled": true,
+        "server_name": "$hy_current_server_name",
+        "insecure": true,
+        "alpn": [
+          "h3"
+        ]
+      }
+    },
     {
       "tag": "direct",
       "type": "direct"
@@ -532,8 +419,7 @@ cat << EOF
       "type": "urltest",
       "outbounds": [
         "sing-box-reality",
-        "sing-box-hysteria2",
-        "sing-box-vmess"
+        "sing-box-hysteria2"
       ]
     }
   ],
@@ -573,40 +459,42 @@ cat << EOF
       }
     ],
     "geoip": {
-            "download_detour": "select"
-        },
+      "download_detour": "select"
+    },
     "geosite": {
-            "download_detour": "select"
-        },
+      "download_detour": "select"
+    },
     "final": "direct"
   }
 }
 EOF
 
 }
-uninstall_singbox() {
-            echo "Uninstalling..."
-          # Stop and disable sing-box service
-          systemctl stop sing-box
-          systemctl disable sing-box > /dev/null 2>&1
 
-          # Remove files
-          rm /etc/systemd/system/sing-box.service
-          rm /root/sbox/sbconfig_server.json
-          rm /root/sbox/sing-box
-          rm /root/sbox/cloudflared-linux
-          rm /root/sbox/argo.txt.b64
-          rm /root/sbox/public.key.b64
-          rm /root/self-cert/private.key
-          rm /root/self-cert/cert.pem
-          rm -rf /root/self-cert/
-          rm -rf /root/sbox/
-          echo "DONE!"
+uninstall_singbox() {
+  echo "Uninstalling..."
+  # Stop and disable sing-box service
+  systemctl stop sing-box
+  systemctl disable sing-box > /dev/null 2>&1
+
+  # Remove files
+  rm -f /etc/systemd/system/sing-box.service
+  rm -f /root/sbox/sbconfig_server.json
+  rm -f /root/sbox/sing-box
+  rm -f /root/sbox/cloudflared-linux
+  rm -f /root/sbox/argo.txt.b64
+  rm -f /root/sbox/public.key.b64
+  rm -f /root/self-cert/private.key
+  rm -f /root/self-cert/cert.pem
+  rm -rf /root/self-cert/
+  rm -rf /root/sbox/
+  echo "DONE!"
 }
+
 install_base
 
 # Check if reality.json, sing-box, and sing-box.service already exist
-if [ -f "/root/sbox/sbconfig_server.json" ] && [ -f "/root/sbox/sing-box" ] && [ -f "/root/sbox/public.key.b64" ] && [ -f "/root/sbox/argo.txt.b64" ] && [ -f "/etc/systemd/system/sing-box.service" ]; then
+if [ -f "/root/sbox/sbconfig_server.json" ] && [ -f "/root/sbox/sing-box" ] && [ -f "/root/sbox/public.key.b64" ] && [ -f "/etc/systemd/system/sing-box.service" ]; then
 
     echo "sing-box-reality-hysteria2已经安装"
     echo ""
@@ -617,9 +505,8 @@ if [ -f "/root/sbox/sbconfig_server.json" ] && [ -f "/root/sbox/sing-box" ] && [
     echo "3. 显示客户端配置"
     echo "4. 卸载"
     echo "5. 更新sing-box内核"
-    echo "6. 手动重启cloudflared"
     echo ""
-    read -p "Enter your choice (1-6): " choice
+    read -p "Enter your choice (1-5): " choice
 
     case $choice in
         1)
@@ -627,21 +514,20 @@ if [ -f "/root/sbox/sbconfig_server.json" ] && [ -f "/root/sbox/sing-box" ] && [
           # Uninstall previous installation
           systemctl stop sing-box
           systemctl disable sing-box > /dev/null 2>&1
-          rm /etc/systemd/system/sing-box.service
-          rm /root/sbox/sbconfig_server.json
-          rm /root/sbox/sing-box
-          rm /root/sbox/cloudflared-linux
-          rm /root/sbox/argo.txt.b64
-          rm /root/sbox/public.key.b64
-          rm /root/self-cert/private.key
-          rm /root/self-cert/cert.pem
+          rm -f /etc/systemd/system/sing-box.service
+          rm -f /root/sbox/sbconfig_server.json
+          rm -f /root/sbox/sing-box
+          rm -f /root/sbox/cloudflared-linux
+          rm -f /root/sbox/argo.txt.b64
+          rm -f /root/sbox/public.key.b64
+          rm -f /root/self-cert/private.key
+          rm -f /root/self-cert/cert.pem
           rm -rf /root/self-cert/
           rm -rf /root/sbox/
-          
           # Proceed with installation
         ;;
         2)
-          #Reality modify
+          # Reality modify
           show_notice "开始修改reality端口和域名"
           # Get current listen port
           current_listen_port=$(jq -r '.inbounds[0].listen_port' /root/sbox/sbconfig_server.json)
@@ -662,12 +548,12 @@ if [ -f "/root/sbox/sbconfig_server.json" ] && [ -f "/root/sbox/sing-box" ] && [
           echo ""
           # Get current listen port
           hy_current_listen_port=$(jq -r '.inbounds[1].listen_port' /root/sbox/sbconfig_server.json)
-          
+
           # Ask for listen port
-          read -p "请属于想要修改的端口 (当前端口为 $hy_current_listen_port): " hy_listen_port
+          read -p "请输入想要修改的端口 (当前端口为 $hy_current_listen_port): " hy_listen_port
           hy_listen_port=${hy_listen_port:-$hy_current_listen_port}
 
-          # Modify reality.json with new settings
+          # Modify config with new settings
           jq --arg listen_port "$listen_port" --arg server_name "$server_name" --arg hy_listen_port "$hy_listen_port" '.inbounds[1].listen_port = ($hy_listen_port | tonumber) | .inbounds[0].listen_port = ($listen_port | tonumber) | .inbounds[0].tls.server_name = $server_name | .inbounds[0].tls.reality.handshake.server = $server_name' /root/sbox/sbconfig_server.json > /root/sb_modified.json
           mv /root/sb_modified.json /root/sbox/sbconfig_server.json
 
@@ -677,16 +563,16 @@ if [ -f "/root/sbox/sbconfig_server.json" ] && [ -f "/root/sbox/sing-box" ] && [
           show_client_configuration
           exit 0
         ;;
-      3)  
+        3)
           # show client configuration
           show_client_configuration
           exit 0
-      ;;	
-      4)
+        ;;
+        4)
           uninstall_singbox
           exit 0
-          ;;
-      5)
+        ;;
+        5)
           show_notice "Update Sing-box..."
           download_singbox
           # Check configuration and start the service
@@ -697,27 +583,19 @@ if [ -f "/root/sbox/sbconfig_server.json" ] && [ -f "/root/sbox/sing-box" ] && [
               systemctl start sing-box
               systemctl restart sing-box
           fi
-          echo ""  
-          exit 1
-          ;;
-      6)
-          regenarte_cloudflared_argo
-          echo "重新启动完成，查看新的vmess客户端信息"
-          show_client_configuration
-          exit 1
-          ;;
-      *)
+          echo ""
+          exit 0
+        ;;
+        *)
           echo "Invalid choice. Exiting."
           exit 1
-          ;;
-	esac
-	fi
+        ;;
+    esac
+fi
 
 mkdir -p "/root/sbox/"
 
 download_singbox
-
-download_cloudflared
 
 # reality
 echo "开始配置Reality"
@@ -767,44 +645,9 @@ mkdir -p /root/self-cert/ && openssl ecparam -genkey -name prime256v1 -out /root
 echo ""
 echo "自签证书生成完成"
 echo ""
-# vmess ws
-echo "开始配置vmess"
-echo ""
-# Generate hysteria necessary values
-vmess_uuid=$(/root/sbox/sing-box generate uuid)
-read -p "请输入vmess端口，默认为15555: " vmess_port
-vmess_port=${vmess_port:-15555}
-echo ""
-read -p "ws路径 (默认随机生成): " ws_path
-ws_path=${ws_path:-$(/root/sbox/sing-box generate rand --hex 6)}
 
-pid=$(pgrep -f cloudflared)
-if [ -n "$pid" ]; then
-  # 终止进程
-  kill "$pid"
-fi
-
-#生成地址
-/root/sbox/cloudflared-linux tunnel --url http://localhost:$vmess_port --no-autoupdate --edge-ip-version auto --protocol h2mux > argo.log 2>&1 &
-  echo "等待cloudflare argo生成地址..."
-  argo=""
-  for i in $(seq 1 20); do
-    argo=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' argo.log | head -n 1 | sed 's|https://||')
-    if [ -n "$argo" ]; then
-      break
-    fi
-    sleep 1
-  done
-  [ -z "$argo" ] && argo="speed.cloudflare.com"
-  echo "$argo" | base64 > /root/sbox/argo.txt.b64
-  rm -f argo.log
-
-
-# Retrieve the server IP address
-server_ip=$(curl -s4m8 ip.sb -k) || server_ip=$(curl -s6m8 ip.sb -k)
-
-# Create reality.json using jq
-jq -n --arg listen_port "$listen_port" --arg vmess_port "$vmess_port" --arg vmess_uuid "$vmess_uuid"  --arg ws_path "$ws_path" --arg server_name "$server_name" --arg private_key "$private_key" --arg short_id "$short_id" --arg uuid "$uuid" --arg hy_listen_port "$hy_listen_port" --arg hy_password "$hy_password" --arg server_ip "$server_ip" '{
+# Create sbconfig_server.json using jq
+jq -n --arg listen_port "$listen_port" --arg server_name "$server_name" --arg private_key "$private_key" --arg short_id "$short_id" --arg uuid "$uuid" --arg hy_listen_port "$hy_listen_port" --arg hy_password "$hy_password" '{
   "log": {
     "disabled": false,
     "level": "info",
@@ -838,7 +681,7 @@ jq -n --arg listen_port "$listen_port" --arg vmess_port "$vmess_port" --arg vmes
     },
     {
       "type": "hysteria2",
-      "tag": "hy2-in", 
+      "tag": "hy2-in",
       "listen": "::",
       "listen_port": ($hy_listen_port | tonumber),
       "users": [
@@ -851,22 +694,6 @@ jq -n --arg listen_port "$listen_port" --arg vmess_port "$vmess_port" --arg vmes
         "alpn": ["h3"],
         "certificate_path": "/root/self-cert/cert.pem",
         "key_path": "/root/self-cert/private.key"
-      }
-    },
-    {
-      "type": "vmess",
-      "tag": "vmess-in",
-      "listen": "::",
-      "listen_port": ($vmess_port | tonumber),
-      "users": [
-        {
-          "uuid": $vmess_uuid,
-          "alterId": 0
-        }
-      ],
-      "transport": {
-        "type": "ws",
-        "path": $ws_path
       }
     }
   ],
@@ -883,7 +710,7 @@ jq -n --arg listen_port "$listen_port" --arg vmess_port "$vmess_port" --arg vmes
         "action": "hijack-dns"
       },
       {
-        "inbound": ["vless-in", "hy2-in", "vmess-in"],
+        "inbound": ["vless-in", "hy2-in"],
         "action": "route",
         "outbound": "direct"
       }
@@ -891,8 +718,6 @@ jq -n --arg listen_port "$listen_port" --arg vmess_port "$vmess_port" --arg vmes
     "final": "direct"
   }
 }' > /root/sbox/sbconfig_server.json
-
-
 
 # Create sing-box.service
 cat > /etc/systemd/system/sing-box.service <<EOF
@@ -914,7 +739,6 @@ LimitNOFILE=infinity
 WantedBy=multi-user.target
 EOF
 
-
 # Check configuration and start the service
 if /root/sbox/sing-box check -c /root/sbox/sbconfig_server.json; then
     echo "Configuration checked successfully. Starting sing-box service..."
@@ -924,8 +748,6 @@ if /root/sbox/sing-box check -c /root/sbox/sbconfig_server.json; then
     systemctl restart sing-box
 
     show_client_configuration
-
-
 else
     echo "Error in configuration. Aborting"
 fi
